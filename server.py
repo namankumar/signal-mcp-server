@@ -104,6 +104,9 @@ def signal_get_chat_messages(
         include_disappearing=include_disappearing,
     )
 
+    # Build reverse lookup from serviceId to contact for resolving group message senders
+    service_id_to_contact = {c.serviceId: c for c in contacts.values() if c.serviceId}
+
     chat_messages = []
     for chat_id, messages in convos.items():
         contact = contacts.get(chat_id)
@@ -118,17 +121,19 @@ def signal_get_chat_messages(
 
             for msg in paginated_messages:
                 msg_dict = asdict(msg)
-                # ... rest of your formatting code
                 date = msg_dict.get("sent_at") or msg_dict.get("timestamp")
                 if isinstance(date, (int, float)):
                     date = datetime.fromtimestamp(date / 1000)
                 elif isinstance(date, str):
                     date = datetime.fromisoformat(date)
-                sender = (
-                    "Me"
-                    if msg_dict.get("source") == self_contact.serviceId
-                    else (contact.name or contact.number or "Unknown")
-                )
+                source = msg_dict.get("source")
+                if source == self_contact.serviceId:
+                    sender = "Me"
+                elif contact.is_group and source:
+                    sender_contact = service_id_to_contact.get(source)
+                    sender = (sender_contact.name or sender_contact.profile_name or sender_contact.number or source) if sender_contact else source
+                else:
+                    sender = contact.name or contact.number or "Unknown"
 
                 chat_messages.append(
                     {
@@ -182,6 +187,9 @@ def signal_search_chat(
         include_disappearing=include_disappearing,
     )
 
+    # Build reverse lookup from serviceId to contact for resolving group message senders
+    service_id_to_contact = {c.serviceId: c for c in contacts.values() if c.serviceId}
+
     matched_messages = []
     for chat_id, messages in convos.items():
         contact = contacts.get(chat_id)
@@ -201,11 +209,14 @@ def signal_search_chat(
                     elif isinstance(date, str):
                         date = datetime.fromisoformat(date)
 
-                    sender = (
-                        "Me"
-                        if msg_dict.get("source") == self_contact.serviceId
-                        else (contact.name or contact.number or "Unknown")
-                    )
+                    source = msg_dict.get("source")
+                    if source == self_contact.serviceId:
+                        sender = "Me"
+                    elif contact.is_group and source:
+                        sender_contact = service_id_to_contact.get(source)
+                        sender = (sender_contact.name or sender_contact.profile_name or sender_contact.number or source) if sender_contact else source
+                    else:
+                        sender = contact.name or contact.number or "Unknown"
 
                     matched_messages.append(
                         {
